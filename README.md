@@ -285,7 +285,9 @@ git clone https://github.com/nana7chi/CubismExternalEditMCP.git
 
 > 未安装桥接时，这三个工具返回 `BridgeNotInstalled` 与安装指引，其余工具不受影响。
 
-**CubismBridge 0.7.2 注册 73 个原生操作，MCP 工具总数仍为 45 个**。保留几何编辑、物理、图片导出、文档保存、工作区 / 面板 / 工具 / 画布状态、分层 PSD、CMOX、SDK2/SDK3 模型数据、纹理集、动画与视频导出；新增桥入口的历史 / 保存提示修复、统计重开、画布取消和场景切换参数适配，具体能力与边界见下文。
+MCP 初始化及仅调用桥接工具不会主动连接官方外部集成 WebSocket。官方 API 工具在首次调用时按需建立连接并等待注册；因此桥接诊断不会仅因启动 MCP 就触发另一个 Editor 的授权弹窗。
+
+**CubismBridge 0.7.3 注册 75 个原生操作，MCP 工具总数仍为 45 个**。保留下述既有能力，新增随机姿势设置的具名参数读写，修复对象选择后的参数缓存，并整合 0.7.2 发布后的限定回放与命令参数修复。
 
 - 物理导入和全局修改支持原生撤销 / 重做；CMO3 保存设置组与 FPS，重力 / 风需通过 physics3 JSON 保存。
 - 动画支持四种原生目标及 CAN3 保存重开；`editor.document.save` 可指定 `path`，未命名文档必须提供路径。模型 / 动画写入失败返回错误，不弹重试框。
@@ -299,7 +301,15 @@ git clone https://github.com/nana7chi/CubismExternalEditMCP.git
 - 原生响应读取上限为 64 MiB，支持物理逐帧等超过 64 KiB 的结果；响应超限或无法解析也返回 `BridgeOutcomeUnknown` 且不重放。调用方仍须检查实际状态，不能把传输失败当作未执行。
 - 可见性、层级选择与 Solo 已补行为验收；`command_loadVisibleMap` 交换两套可见性而不增加撤销项，`command_solo` 固定开启时的目标、退出清除临时锁。空映射 / 空选择等条件可能触发原生警告，命令静态分类不保证每种输入都无弹窗。
 
-操作清单用 `cubism_bridge_ops` 查询。**已注册不等于全部原生操作已验证**；累计 232 个唯一原生命令名称具备限定场景的行为证据，冻结的 345 个命令名称中仍有 113 个待验证，不代表这些命令的全部输入或完整 Editor 覆盖，专用接口也不计作额外菜单命令通过。Solo 颜色 / 透明度四组合已验证实际画布；普通模型导出不包含这种视图隔离效果。关闭重开模型会复位 Solo 及其选项。
+操作清单用 `cubism_bridge_ops` 查询。**已注册不等于全部原生操作已验证**；冻结的 345 个历史命令名称中，274 个具备限定场景证据，71 个仍未获通过证据。这不是全部输入或完整 Editor 覆盖；库存外的随机姿势设置入口和专用接口不重复计数。Solo 颜色 / 透明度四组合已验证实际画布；普通模型导出不包含这种视图隔离效果。关闭重开模型会复位 Solo 及其选项。
+
+### 0.7.3 修复与限制
+
+- **随机姿势设置**：通过 `editor.command.invoke` 显式调用原名 `commnad_openRandomPoseSetting`，并设置 `allowDialog=true`。`editor.randomPose.get` 读取已打开窗口；`editor.randomPose.setParameters` 接受准确 `modelUid` 和非空 `parameters: {"参数ID": true/false}`，整批预检后驱动原控件。省略参数保持，同值不触发回调；播放、录制、编辑或模态状态拒绝写入。原生修改标脏但没有 Undo，恢复原值仍可能 dirty；不播放、不保存，异常可能部分生效，禁止自动重放。设置持久化与播放未获验证。
+- **选择缓存**：`editor.selection.set` 返回前同步刷新原参数面板缓存，不增加历史或标脏。已验证空、单、多对象及多关键形状窗口真实非空选键的 Cancel；不代表 Apply 数值、保存重开或完整作者图等价。模态窗口仍需正常处理，超时后不得重发菜单命令。
+- **累计修复**：整合普通 Main 的 Morph、扩展插值、融合形状、画笔、参数设置、碰撞检测网格、自动网格、胶水及自动摇摆的限定历史／修改时钟修复，以及场景淡入淡出和口型同步回放补充；包含文件打开、文档关闭、语言切换与查看器命令参数适配。仅适用于对应桥入口与已验证场景，不修改手工菜单、既有历史或原生生成算法，也不保证全部回放异常恢复。
+- **连接隔离**：MCP 启动不预连官方 WebSocket；官方 API 首次调用时按需连接。默认桥接仍使用带令牌的本机 TCP。高级隔离宿主可显式使用 `CUBISM_BRIDGE_PIPE` 和 `CUBISM_BRIDGE_DIR` 启用 Windows 命名管道；需自行提供受限 ACL／PID 校验的宿主，发布包不包含隔离宿主或 relay，不能把此入口当作即装即用的沙箱。
+- 适配范围仍是 Windows / Cubism Editor 5.4.00 alpha2。既有受限验证不等于任意模型、全部生成结果、全部原生回放或未来版本通过；旧 partial 和未验证项不因发布而升级为通过。
 
 ### 0.7.2 修复与限制
 
@@ -407,8 +417,8 @@ git clone https://github.com/nana7chi/CubismExternalEditMCP.git
 
 ### 下载与安装（本 fork 的 Releases）
 
-桥接以**独立 DLL 二进制资产**分发，不需要修改 `Live2D_Cubism.jar`，本次不发布 PyPI 包。0.7.2 的标签与下载入口：
-<https://github.com/MurasameCyan/CubismExternalEditMCP/releases/tag/bridge-v0.7.2>
+桥接以**独立 DLL 二进制资产**分发，不需要修改 `Live2D_Cubism.jar`，本次不发布 PyPI 包。0.7.3 的标签与下载入口：
+<https://github.com/MurasameCyan/CubismExternalEditMCP/releases/tag/bridge-v0.7.3>
 
 | 资产 | 说明 |
 |------|------|
@@ -417,13 +427,13 @@ git clone https://github.com/nana7chi/CubismExternalEditMCP.git
 | `install.bat` / `uninstall.bat` | 安装 / 卸载，用法：`install.bat "<Live2D Cubism 安装目录>"` |
 | `SHA256SUMS.txt` | SHA-256 校验和 |
 
-0.7.2 目标 `cubism_bridge.dll` 为 **501,760 字节**，SHA-256 为 `7d2d8640a4cc301ad1fda6d0866f490e56834135acfd88afa30b227634f2f0ce`。同时核对版本与哈希；下载资产不会自动更新正在运行的旧实例。
+0.7.3 的精确制品 SHA-256 见同一 Release 的 `SHA256SUMS.txt`。同时核对版本与哈希；下载资产不会自动更新正在运行的旧实例。
 
 安装 / 升级：
 
 1. 保存工作并正常退出 Editor，下载同一版本的上述 5 个资产，用 `SHA256SUMS.txt` 核对校验和。
 2. **通用 jli 代理通道**：运行 `install.bat "<Live2D Cubism 安装目录>"`。编辑器 `app\jre\bin\cubism_bridge.dll` 优先于用户目录中的同名 DLL；只更新低优先级副本不会升级实际加载版本。
-3. 使用本 fork 最新 Python 适配层并正常重启 MCP 服务与 Editor。调用 `cubism_bridge_status`，再通过 `cubism_bridge_invoke` 执行 `{"op":"bridge.ping","args":{}}`，并用 `cubism_bridge_ops` 核对实际版本为 0.7.2、注册 73 项；结合 DLL 哈希确认实际加载构建，不要只凭下载文件名判断升级成功。
+3. 使用本 fork 最新 Python 适配层并正常重启 MCP 服务与 Editor。调用 `cubism_bridge_status`，再通过 `cubism_bridge_invoke` 执行 `{"op":"bridge.ping","args":{}}`，并用 `cubism_bridge_ops` 核对实际版本为 0.7.3、注册 75 项；结合 DLL 哈希确认实际加载构建，不要只凭下载文件名判断升级成功。
 
 > 桥接二进制适配 Windows 上的 Cubism Editor 5.4.00 alpha2；编辑器大版本升级后若原生 API 变动，可能需要重新发布桥接。
 

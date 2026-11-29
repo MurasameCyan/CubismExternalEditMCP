@@ -19,7 +19,6 @@ import logging
 import os
 import sys
 import uuid
-from contextlib import asynccontextmanager
 from typing import Literal
 
 import websockets
@@ -159,8 +158,9 @@ class CEPluginClient:
         """等待注册完成。已注册时立即返回 True，超时返回 False。
 
         连接任务在后台异步建立，工具调用时用它兜底：
-        即使 lifespan 预热来不及（Editor 刚启动、首次授权弹窗等），
-        也会等待注册完成而非因竞态立即误报未连接。"""
+        官方工具首次调用时按需建立连接（包括 Editor 刚启动、首次授权弹窗），
+        等待注册完成，避免将尚在建立的连接误报为未连接。
+        """
         if self.isRegistered:
             return True
         self._ensure_reconnect()
@@ -318,15 +318,7 @@ class CEPluginClient:
 client = CEPluginClient()
 
 
-@asynccontextmanager
-async def lifespan(app):
-    # 在 MCP 握手前就启动 WebSocket 连接，让连接建立与 stdio 初始化并行。
-    # 这样首次工具调用时注册大概率已完成，避免竞态导致的误报未连接。
-    client.start()
-    yield
-
-
-mcp = FastMCP("cubism-mcp", lifespan=lifespan)
+mcp = FastMCP("cubism-mcp")
 
 
 def _start_client():

@@ -265,7 +265,9 @@ After installing and restarting the Editor, this MCP server exposes:
 
 > Without the bridge these three tools return `BridgeNotInstalled` with setup steps; all other tools are unaffected.
 
-**CubismBridge 0.7.2 registers 73 native operations; the MCP tool count remains 45**. Existing geometry, physics, image export, document, workspace / palette / tool / canvas, layered PSD, CMOX, SDK2/SDK3, atlas, animation and video capabilities are retained. This release adds bridge-entry history / save-prompt fixes, statistics reopening, canvas cancellation and scene-switch argument adaptation; scoped behavior and limitations follow.
+MCP initialization and bridge-only calls do not proactively connect to the official External API Integration WebSocket. Official API tools connect and await registration on first use, so starting a bridge diagnostic does not by itself trigger authorization in another Editor.
+
+**CubismBridge 0.7.3 registers 75 native operations; the MCP tool count remains 45**. Existing capabilities remain available. This release adds named random-pose parameter controls, refreshes the parameter cache after object selection, and integrates scoped replay and command-argument fixes developed after 0.7.2.
 
 - Physics imports and global edits support native undo / redo. CMO3 preserves settings groups and FPS; use physics3 JSON to preserve gravity and wind.
 - Animation supports four native targets and CAN3 save / reopen. `editor.document.save` accepts `path`, which is required for untitled documents. Model / animation write failures return errors without retry dialogs.
@@ -279,7 +281,15 @@ After installing and restarting the Editor, this MCP server exposes:
 - Native responses are bounded at 64 MiB, supporting results larger than 64 KiB such as per-frame physics output. Oversized or unparseable responses also return `BridgeOutcomeUnknown` without replay. Inspect actual state; a transport failure does not mean the operation was not executed.
 - Visibility, hierarchy selection and Solo have scoped behavioral verification. `command_loadVisibleMap` swaps two visibility snapshots without adding an undo entry. `command_solo` fixes its targets at activation and clears temporary locks on exit. An empty snapshot or selection can trigger native warnings; static command classification does not guarantee dialog-free execution for every input.
 
-Query `cubism_bridge_ops` for the operation list. **Registration does not establish full native coverage**. There is scoped behavioral evidence for 232 unique native command names; 113 of the frozen 345-name inventory remain unverified. This does not cover every input or the whole Editor, and dedicated operations are not counted as additional verified menu commands. All four Solo color / opacity combinations have been verified on the actual canvas; ordinary model export does not include this view isolation. Closing and reopening the model resets Solo and its options.
+Query `cubism_bridge_ops` for the operation list. **Registration does not establish full native coverage**. Of the frozen 345 historical command names, 274 have scoped behavioral evidence and 71 still lack passing evidence. This is not coverage of every input or the whole Editor; the out-of-inventory random-pose settings entry and dedicated operations are not counted again. All four Solo color / opacity combinations have been verified on the actual canvas; ordinary model export does not include this view isolation. Closing and reopening the model resets Solo and its options.
+
+### Fixes and limitations in 0.7.3
+
+- **Random-pose settings**: explicitly invoke the original name `commnad_openRandomPoseSetting` through `editor.command.invoke` with `allowDialog=true`. `editor.randomPose.get` reads the open window; `editor.randomPose.setParameters` requires its exact `modelUid` and a nonempty `parameters: {"parameterId": true/false}` map. The entire batch is validated before driving the original controls. Omitted parameters stay unchanged; equal values do not trigger callbacks. Playback, recording, active edits and modal states reject writes. Native changes set dirty without Undo; restoring values can leave dirty set. These operations do not play or save, and callback failures may partially apply: never replay automatically. Settings persistence and playback remain unverified.
+- **Selection cache**: `editor.selection.set` synchronously refreshes the native parameter cache before returning, without adding history or dirty state. Empty, single and multiple selections and Cancel with actual nonempty multi-key selection were verified. This does not establish Apply numerics, save/reopen or complete author-graph equivalence. Handle modal windows normally; never resend their command after a timeout.
+- **Accumulated repairs**: includes scoped Main history / modification-clock repairs for Morph, extended interpolation, blend shapes, brushes, parameter settings, hit-test meshes, automatic meshes, glue and automatic sway, plus scene fade and lip-sync replay. File-open, document-close, locale and viewer command arguments are also adapted. Only the corresponding bridge entries and verified scenarios are covered; manual menus, existing history and native generation algorithms are unchanged, and recovery from every replay exception is not guaranteed.
+- **Connection isolation**: MCP startup no longer preconnects to the official WebSocket; official tools connect on demand. Token-authenticated loopback TCP remains the default. Advanced isolation hosts can explicitly enable Windows named pipes with `CUBISM_BRIDGE_PIPE` and `CUBISM_BRIDGE_DIR`, but must supply a restricted-ACL, PID-verifying host. The release does not include that isolation host or relay and is not a turnkey sandbox.
+- The target remains Windows / Cubism Editor 5.4.00 alpha2. Scoped evidence is not a guarantee for arbitrary models, all generated results, every replay path or future versions. Publishing does not turn partial or unverified results into passes.
 
 ### Fixes and limitations in 0.7.2
 
@@ -387,8 +397,8 @@ Active sources and any referenced resources, including old atlases referenced by
 
 ### Download and install (Releases of this fork)
 
-The bridge is distributed as **standalone DLL binary assets** without modifying `Live2D_Cubism.jar`; this update does not publish a PyPI package. Version 0.7.2 tag and downloads:
-<https://github.com/MurasameCyan/CubismExternalEditMCP/releases/tag/bridge-v0.7.2>
+The bridge is distributed as **standalone DLL binary assets** without modifying `Live2D_Cubism.jar`; this update does not publish a PyPI package. Version 0.7.3 tag and downloads:
+<https://github.com/MurasameCyan/CubismExternalEditMCP/releases/tag/bridge-v0.7.3>
 
 | Asset | Description |
 |-------|-------------|
@@ -397,13 +407,13 @@ The bridge is distributed as **standalone DLL binary assets** without modifying 
 | `install.bat` / `uninstall.bat` | Install / uninstall; usage: `install.bat "<Live2D Cubism install dir>"` |
 | `SHA256SUMS.txt` | SHA-256 checksums |
 
-The target 0.7.2 `cubism_bridge.dll` is **501,760 bytes**, with SHA-256 `7d2d8640a4cc301ad1fda6d0866f490e56834135acfd88afa30b227634f2f0ce`. Verify both the version and hash; downloading assets does not update a running older instance.
+Exact SHA-256 hashes for the 0.7.3 assets are in `SHA256SUMS.txt` in the same Release. Verify both version and hash; downloading assets does not update a running older instance.
 
 Install / upgrade:
 
 1. Save your work and exit the Editor normally. Download all 5 listed assets from the same version and verify them against `SHA256SUMS.txt`.
 2. **Generic jli proxy channel**: run `install.bat "<Live2D Cubism install dir>"`. The editor's `app\jre\bin\cubism_bridge.dll` takes precedence over the user-directory copy; updating only the lower-priority copy does not update the loaded version.
-3. Use the latest Python adapter from this fork and restart the MCP service and Editor normally. Call `cubism_bridge_status`, invoke `{"op":"bridge.ping","args":{}}` through `cubism_bridge_invoke`, and use `cubism_bridge_ops` to confirm the loaded version is 0.7.2 with 73 registered operations. Also check the DLL hash to identify the loaded build; a downloaded filename alone does not prove a successful upgrade.
+3. Use the latest Python adapter from this fork and restart the MCP service and Editor normally. Call `cubism_bridge_status`, invoke `{"op":"bridge.ping","args":{}}` through `cubism_bridge_invoke`, and use `cubism_bridge_ops` to confirm the loaded version is 0.7.3 with 75 registered operations. Also check the DLL hash to identify the loaded build; a downloaded filename alone does not prove a successful upgrade.
 
 > The bridge binaries target Cubism Editor 5.4.00 alpha2 on Windows; a major editor update may require a new bridge release.
 
